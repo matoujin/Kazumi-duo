@@ -5,7 +5,7 @@ class ApiEndpoints {
   static const String version = appBuildName ?? '0.0.0';
 
   /// 规则API级别
-  static const int apiLevel = 9;
+  static const int apiLevel = 10;
 
   /// 项目主页
   static const String projectUrl = "https://kazumi.app/";
@@ -47,7 +47,7 @@ class ApiEndpoints {
   /// bangumi API
   static const String bangumiAPIDomain = 'https://api.bgm.tv';
 
-  /// Bangumi 鉴权 API
+  /// Bangumi 免签名加速镜像（无镜像凭据时作为搜索/评论回退）
   static const String bangumiAuthAPIMirrorDomain = 'https://api.bgmapi.com';
 
   /// Telegram 群组
