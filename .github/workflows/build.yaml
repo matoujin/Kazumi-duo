@@ -64,9 +64,8 @@ jobs:
   flutter-build-ios:
     needs: [flutter-test, flutter-analyze]
     name: "Release for iOS"
-    # Pin macos-14: macos-latest queues were cancelling iOS jobs after ~15m
-    # with 0 steps (no runner assigned), which marked the workflow failed.
-    runs-on: "macos-14"
+    # Use xcode-27 (matches upstream pr.yaml/release.yaml; macos-14 is unsupported).
+    runs-on: "xcode-27"
     timeout-minutes: 90
     permissions:
       contents: write
