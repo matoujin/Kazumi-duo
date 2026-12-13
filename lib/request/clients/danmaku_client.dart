@@ -1,9 +1,9 @@
 import 'package:dio/dio.dart';
+import 'package:kazumi/request/config/danmaku_server_config.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
 import 'package:kazumi/request/core/network_error_mapper.dart';
-import 'package:kazumi/utils/dandan_credentials.dart';
-import 'package:kazumi/utils/http_headers.dart';
 import 'package:kazumi/utils/crypto.dart';
+import 'package:kazumi/utils/http_headers.dart';
 
 class DanmakuClient {
   DanmakuClient._();
@@ -15,18 +15,30 @@ class DanmakuClient {
     Map<String, dynamic>? queryParameters,
     Map<String, dynamic> headers = const {},
     CancelToken? cancelToken,
+    DanmakuServerSettings? serverSettings,
   }) async {
-    final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final resolved = serverSettings ?? DanmakuServerConfig.current();
     final uri = Uri.parse(url);
     final requestHeaders = <String, dynamic>{
       'user-agent': getRandomUA(),
       'referer': '',
-      'X-Auth': 1,
-      'X-AppId': dandanCredentials['id'],
-      'X-Timestamp': timestamp,
-      'X-Signature': generateDandanSignature(uri.path, timestamp),
-      ...headers,
     };
+    if (resolved.hasCredentials) {
+      final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final signaturePath = DanmakuServerConfig.signaturePathForUri(uri);
+      requestHeaders.addAll({
+        'X-Auth': 1,
+        'X-AppId': resolved.effectiveAppId,
+        'X-Timestamp': timestamp,
+        'X-Signature': generateDandanSignature(
+          signaturePath,
+          timestamp,
+          appId: resolved.effectiveAppId,
+          appSecret: resolved.effectiveAppSecret,
+        ),
+      });
+    }
+    requestHeaders.addAll(headers);
 
     try {
       final response = await DioFactory.apiDio.get(

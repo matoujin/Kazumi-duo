@@ -17,6 +17,7 @@ import 'package:kazumi/modules/danmaku/danmaku_episode_response.dart';
 import 'package:kazumi/modules/danmaku/danmaku_search_response.dart';
 import 'package:kazumi/pages/player/controller/player_danmaku_controller.dart';
 import 'package:kazumi/request/apis/danmaku_api.dart';
+import 'package:kazumi/request/config/danmaku_server_config.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/constants.dart';
@@ -171,9 +172,13 @@ class _DanmakuSourceSheetState extends State<_DanmakuSourceSheet> {
     } catch (error) {
       KazumiLogger().w('Danmaku source search failed', error: error);
       if (!mounted) return;
+      final missingCredentials =
+          DanmakuServerConfig.current().isMissingDefaultCredentials;
       setState(() {
         _loading = false;
-        _error = '搜索失败';
+        _error = missingCredentials
+            ? '未配置弹弹play凭证，请在「设置 → 弹幕设置 → 弹幕服务器」配置'
+            : '搜索失败';
       });
     }
   }
@@ -193,14 +198,23 @@ class _DanmakuSourceSheetState extends State<_DanmakuSourceSheet> {
       final response =
           await DanmakuApi.getDanDanEpisodesByDanDanBangumiID(anime.animeId);
       if (!mounted) return;
+      final episodes =
+          response.episodes.isNotEmpty ? response.episodes : anime.episodes;
       setState(() {
         _loading = false;
-        _episodes = response.episodes;
+        _episodes = episodes;
         if (_episodes.isEmpty) _error = '暂无分集';
       });
     } catch (error) {
       KazumiLogger().w('Danmaku episode list failed to load', error: error);
       if (!mounted) return;
+      if (anime.episodes.isNotEmpty) {
+        setState(() {
+          _loading = false;
+          _episodes = anime.episodes;
+        });
+        return;
+      }
       setState(() {
         _loading = false;
         _error = '分集加载失败';

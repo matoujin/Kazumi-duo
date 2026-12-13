@@ -21,12 +21,12 @@ class DanmakuEntry {
       required this.source});
 
   factory DanmakuEntry.fromJson(Map<String, dynamic> json) {
-    String messageValue = json['m'];
-    List<String> parts = json['p'].split(',');
-    double timeValue = double.parse(parts[0]);
-    int typeValue = int.parse(parts[1]);
-    Color color = generateDanmakuColor(int.parse(parts[2]));
-    String sourceValue = parts[3];
+    final String messageValue = json['m']?.toString() ?? '';
+    final List<String> parts = json['p'].toString().split(',');
+    final double timeValue = double.parse(parts[0]);
+    final int typeValue = int.parse(parts[1]);
+    final Color color = generateDanmakuColor(int.parse(parts[2]));
+    final String sourceValue = parts.length > 3 ? parts[3] : '';
     return DanmakuEntry(
         time: timeValue,
         message: messageValue,
