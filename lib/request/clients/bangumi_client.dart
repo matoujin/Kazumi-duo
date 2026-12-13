@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/request/config/bangumi_mirror_route.dart';
 import 'package:kazumi/request/core/dio_factory.dart';
+import 'package:kazumi/request/core/ech_adapter.dart';
 import 'package:kazumi/request/core/network_error_mapper.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/network/bangumi_acceleration.dart';
@@ -23,23 +24,63 @@ class BangumiClient {
     bool requiresAuth = false,
     String? accessToken,
     CancelToken? cancelToken,
+  }) => _request(
+    'GET',
+    url,
+    queryParameters: queryParameters,
+    requiresAuth: requiresAuth,
+    accessToken: accessToken,
+    cancelToken: cancelToken,
+  );
+
+  Future<dynamic> post(
+    String url, {
+    Object? data,
+    Map<String, dynamic>? queryParameters,
+    bool requiresAuth = false,
+    CancelToken? cancelToken,
+  }) => _request(
+    'POST',
+    url,
+    data: data,
+    queryParameters: queryParameters,
+    requiresAuth: requiresAuth,
+    cancelToken: cancelToken,
+  );
+
+  Future<dynamic> _request(
+    String method,
+    String url, {
+    Object? data,
+    Map<String, dynamic>? queryParameters,
+    required bool requiresAuth,
+    String? accessToken,
+    CancelToken? cancelToken,
   }) async {
+    final uri = Uri.parse(url);
+    final route = _route(uri, requiresAuth);
+    final rescueEligible =
+        method == 'GET' && _unsignedCommentRescueEligible(uri, route);
     try {
-      final first = await _sendGet(
+      final response = await _sendRequest(
+        method,
         url,
+        uri: uri,
+        route: route,
+        data: data,
         queryParameters: queryParameters,
         requiresAuth: requiresAuth,
         accessToken: accessToken,
         cancelToken: cancelToken,
       );
-      if (!_shouldRescueUnsignedCommentBody(url, first.data)) {
-        return first.data;
+      if (!rescueEligible || !isUnsignedMirrorCommentMiss(response.data)) {
+        return response.data;
       }
       KazumiLogger().i(
         'Bangumi mirror: unsigned host has no next comments, retry official next API with ECH',
       );
     } on DioException catch (e) {
-      if (!_shouldRescueUnsignedCommentError(url, e)) {
+      if (!rescueEligible || !_isUnsignedCommentMissError(e)) {
         throw await NetworkErrorMapper.mapException(e);
       }
       KazumiLogger().i(
@@ -48,13 +89,16 @@ class BangumiClient {
     }
 
     try {
-      final rescued = await _sendGet(
+      final rescued = await _sendRequest(
+        method,
         url,
+        uri: uri,
+        route: BangumiAcceleration.ech,
+        data: data,
         queryParameters: queryParameters,
         requiresAuth: requiresAuth,
         accessToken: accessToken,
         cancelToken: cancelToken,
-        extra: const {bangumiBypassMirrorRewriteExtra: true},
       );
       return rescued.data;
     } on DioException catch (e) {
@@ -62,84 +106,80 @@ class BangumiClient {
     }
   }
 
-  Future<Response<dynamic>> _sendGet(
+  Future<Response<dynamic>> _sendRequest(
+    String method,
     String url, {
+    required Uri uri,
+    required BangumiAcceleration route,
+    Object? data,
     Map<String, dynamic>? queryParameters,
-    bool requiresAuth = false,
+    required bool requiresAuth,
     String? accessToken,
     CancelToken? cancelToken,
-    Map<String, dynamic>? extra,
   }) {
-    return DioFactory.bangumiDio.get<dynamic>(
-      url,
+    final requestUrl = route == BangumiAcceleration.mirror
+        ? bangumiMirrorOrigin(
+              credentialsPresent: hasBangumiMirrorCredentials,
+              method: method,
+              path: uri.path,
+            ) +
+            uri.path +
+            (uri.hasQuery ? '?${uri.query}' : '')
+        : url;
+    return DioFactory.bangumiDio.request(
+      requestUrl,
+      data: data,
       queryParameters: queryParameters,
       options: Options(
+        method: method,
         headers: _headers(
+          route: route,
           requiresAuth: requiresAuth,
           accessToken: accessToken,
-          url: url,
-          method: 'GET',
+          method: method,
+          path: uri.path,
+          data: data,
         ),
-        extra: extra,
+        extra: route == BangumiAcceleration.ech ? echExtra : null,
       ),
       cancelToken: cancelToken,
     );
   }
 
-  Future<dynamic> post(
-    String url, {
-    Object? data,
-    Map<String, dynamic>? queryParameters,
-    bool requiresAuth = false,
-    CancelToken? cancelToken,
-  }) async {
-    try {
-      final response = await DioFactory.bangumiDio.post(
-        url,
-        data: data,
-        queryParameters: queryParameters,
-        options: Options(
-          headers: _headers(
-            requiresAuth: requiresAuth,
-            url: url,
-            method: 'POST',
-            data: data,
-          ),
-        ),
-        cancelToken: cancelToken,
-      );
-      return response.data;
-    } on DioException catch (e) {
-      throw await NetworkErrorMapper.mapException(e);
+  /// Requests carrying the access token only reach the official API over ECH.
+  BangumiAcceleration _route(Uri uri, bool requiresAuth) {
+    if (!ApiEndpoints.bangumiPublicApiHosts.contains(uri.host)) {
+      return BangumiAcceleration.direct;
     }
+    return requiresAuth ? BangumiAcceleration.ech : BangumiAcceleration.current;
   }
 
   Map<String, dynamic> _headers({
+    required BangumiAcceleration route,
     required bool requiresAuth,
     String? accessToken,
-    required String url,
     required String method,
+    required String path,
     Object? data,
   }) {
     final headers = <String, dynamic>{...bangumiHTTPHeader};
-    final bangumiSyncEnable = GStorage.getSetting(
-      SettingsKeys.bangumiSyncEnable,
-    );
     final token =
         (accessToken ??
                 GStorage.getSetting<String>(SettingsKeys.bangumiAccessToken))
             .trim();
-    if ((requiresAuth || bangumiSyncEnable) && token.isNotEmpty) {
+    if (requiresAuth && route == BangumiAcceleration.ech && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
     }
-    if (_shouldSignProtectedMirrorRequest(url, method)) {
+    if (route == BangumiAcceleration.mirror &&
+        hasBangumiMirrorCredentials &&
+        isSignatureProtectedBangumiRequest(method, path)) {
       final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final body = data == null ? '' : jsonEncode(data);
       headers['X-AppId'] = bangumiMirrorCredentials['id'];
       headers['X-Timestamp'] = timestamp;
       headers['X-Signature'] = generateBangumiMirrorSearchSignature(
         method: method,
-        path: Uri.parse(url).path,
+        path: path,
         body: body,
         timestamp: timestamp,
       );
@@ -147,42 +187,15 @@ class BangumiClient {
     return headers;
   }
 
-  bool _shouldSignProtectedMirrorRequest(String url, String method) {
-    if (!hasBangumiMirrorCredentials) {
+  bool _unsignedCommentRescueEligible(Uri uri, BangumiAcceleration route) {
+    if (hasBangumiMirrorCredentials || route != BangumiAcceleration.mirror) {
       return false;
     }
-    final uri = Uri.parse(url);
-    if (BangumiAcceleration.current != BangumiAcceleration.mirror ||
-        !ApiEndpoints.bangumiPublicApiHosts.contains(uri.host)) {
-      return false;
-    }
-    return isSignatureProtectedBangumiRequest(method, uri.path);
-  }
-
-  bool _unsignedCommentRescueEligible(String url) {
-    if (hasBangumiMirrorCredentials) {
-      return false;
-    }
-    if (BangumiAcceleration.current != BangumiAcceleration.mirror) {
-      return false;
-    }
-    final uri = Uri.parse(url);
     return ApiEndpoints.bangumiPublicApiHosts.contains(uri.host) &&
         isBangumiNextCommentPath(uri.path);
   }
 
-  bool _shouldRescueUnsignedCommentBody(String url, dynamic data) {
-    return _unsignedCommentRescueEligible(url) &&
-        isUnsignedMirrorCommentMiss(data);
-  }
-
-  bool _shouldRescueUnsignedCommentError(String url, DioException error) {
-    if (error.requestOptions.extra[bangumiBypassMirrorRewriteExtra] == true) {
-      return false;
-    }
-    if (!_unsignedCommentRescueEligible(url)) {
-      return false;
-    }
+  bool _isUnsignedCommentMissError(DioException error) {
     if (error.response?.statusCode == 404) {
       return true;
     }

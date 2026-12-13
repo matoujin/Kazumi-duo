@@ -355,13 +355,14 @@ class BangumiApi {
     }
   }
 
-  static Future<BangumiItem?> getBangumiInfoByID(int id) async {
+  static Future<BangumiItem?> getBangumiInfoByID(int id, {bool personal = false}) async {
     try {
       final jsonData = await _client.get(
         ApiEndpoints.formatUrl(
             ApiEndpoints.bangumiAPINextDomain +
                 ApiEndpoints.bangumiInfoByIDNext,
             [id]),
+        requiresAuth: personal,
       );
       return BangumiItem.fromJson(jsonData);
     } catch (e) {
@@ -523,8 +524,7 @@ class BangumiApi {
     try {
       final jsonData = await _client.get(
         ApiEndpoints.formatUrl(
-            ApiEndpoints.bangumiAuthAPIMirrorDomain +
-                ApiEndpoints.bangumiUsernameByToken,
+            ApiEndpoints.bangumiAPIDomain + ApiEndpoints.bangumiUsernameByToken,
             []),
         requiresAuth: true,
         accessToken: accessToken,
@@ -563,7 +563,7 @@ class BangumiApi {
       Future<Map> fetchPageData(int offset, int pageLimit) async {
         await rateLimiter.acquire();
         final url = ApiEndpoints.formatUrl(
-            ApiEndpoints.bangumiAuthAPIMirrorDomain +
+            ApiEndpoints.bangumiAPIDomain +
                 ApiEndpoints.bangumiGetAllCollections,
             [username, pageLimit, offset]);
         final jsonData = await _client.get(
@@ -707,8 +707,7 @@ class BangumiApi {
     try {
       await _client.post(
         ApiEndpoints.formatUrl(
-            ApiEndpoints.bangumiAuthAPIMirrorDomain +
-                ApiEndpoints.bangumiSetCollection,
+            ApiEndpoints.bangumiAPIDomain + ApiEndpoints.bangumiSetCollection,
             [id]),
         data: data,
         requiresAuth: true,

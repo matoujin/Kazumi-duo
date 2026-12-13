@@ -1,9 +1,5 @@
 import 'package:kazumi/request/config/api_endpoints.dart';
 
-/// Set on a follow-up request that must keep the original public host.
-/// The acceleration interceptor then enables ECH instead of rewriting it.
-const String bangumiBypassMirrorRewriteExtra = 'bangumiBypassMirrorRewrite';
-
 /// Search and next-API comments are the Bangumi routes api.kazumi.fyi signs.
 bool isSignatureProtectedBangumiRequest(String method, String path) {
   final normalized = method.toUpperCase();
