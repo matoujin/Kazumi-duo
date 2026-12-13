@@ -1,3 +1,5 @@
+import 'package:kazumi/modules/danmaku/danmaku_episode_response.dart';
+
 /// Response of `/api/v2/search/episodes`.
 ///
 /// Entries carry no cover, rating or air date, unlike `/api/v2/search/anime`.
@@ -5,18 +7,28 @@ class DanmakuSearchAnime {
   final int animeId;
   final String animeTitle;
   final String typeDescription;
+  final List<DanmakuEpisode> episodes;
 
   const DanmakuSearchAnime({
     required this.animeId,
     required this.animeTitle,
     required this.typeDescription,
+    this.episodes = const [],
   });
 
   factory DanmakuSearchAnime.fromJson(Map<String, dynamic> json) {
+    final rawEpisodes = json['episodes'];
+    final episodes = rawEpisodes is List
+        ? rawEpisodes
+            .whereType<Map>()
+            .map((e) => DanmakuEpisode.fromJson(Map<String, dynamic>.from(e)))
+            .toList()
+        : const <DanmakuEpisode>[];
     return DanmakuSearchAnime(
-      animeId: json['animeId'],
-      animeTitle: json['animeTitle'],
-      typeDescription: json['typeDescription'] ?? '',
+      animeId: (json['animeId'] as num).toInt(),
+      animeTitle: json['animeTitle']?.toString() ?? '',
+      typeDescription: json['typeDescription']?.toString() ?? '',
+      episodes: episodes,
     );
   }
 }
@@ -33,10 +45,16 @@ class DanmakuSearchResponse {
   });
 
   factory DanmakuSearchResponse.fromJson(Map<String, dynamic> json) {
-    var list = json['animes'] as List;
+    final list = json['animes'];
+    final animes = list is List
+        ? list
+            .whereType<Map>()
+            .map((i) => DanmakuSearchAnime.fromJson(Map<String, dynamic>.from(i)))
+            .toList()
+        : const <DanmakuSearchAnime>[];
     return DanmakuSearchResponse(
-      animes: list.map((i) => DanmakuSearchAnime.fromJson(i)).toList(),
-      hasMore: json['hasMore'] ?? false,
+      animes: animes,
+      hasMore: json['hasMore'] == true,
     );
   }
 }

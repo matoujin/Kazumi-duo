@@ -271,6 +271,21 @@ class SettingsKeys {
     '',
     group: SettingGroup.proxy,
   );
+  static const danmakuApiUrl = SettingKey<String>(
+    'danmakuApiUrl',
+    '',
+    group: SettingGroup.proxy,
+  );
+  static const dandanApiAppId = SettingKey<String>(
+    'dandanApiAppId',
+    '',
+    group: SettingGroup.proxy,
+  );
+  static const dandanApiAppSecret = SettingKey<String>(
+    'dandanApiAppSecret',
+    '',
+    group: SettingGroup.proxy,
+  );
   static const enableBangumiProxy = SettingKey<bool>(
     _SettingBoxKey.enableBangumiProxy,
     true,
@@ -627,6 +642,9 @@ class SettingsKeys {
     displayMode,
     enableGitProxy,
     ruleRepositoryUrl,
+    danmakuApiUrl,
+    dandanApiAppId,
+    dandanApiAppSecret,
     enableBangumiProxy,
     imageAcceleration,
     bangumiAcceleration,
